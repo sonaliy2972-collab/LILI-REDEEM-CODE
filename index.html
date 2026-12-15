@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lili Redeem Code</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    input, button { padding: 0.65rem 0.9rem; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 1rem; }
+    button { background: #0f172a; color: #fff; border: none; cursor: pointer; }
+    .result { margin-top: 1rem; padding: 0.85rem; border-radius: 8px; background: #f1f5f9; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin: 1rem 0; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.75rem; text-align: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 0.5rem; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>Lili Redeem Code</h1>
+
+  <div class="card">
+    <h2>Redeem Your Key</h2>
+    <p>Enter your private key to receive your one-time Google Play redeem code (valid for 15 days from creation).</p>
+    <input id="customerKey" type="text" placeholder="Enter private key" />
+    <button onclick="redeemKey()">Redeem</button>
+    <div id="customerResult" class="result" style="display:none;"></div>
+  </div>
+
+  <div class="card">
+    <h2>Admin Panel</h2>
+    <div id="adminLogin">
+      <input id="adminPass" type="password" placeholder="Admin password" />
+      <button onclick="loginAdmin()">Unlock Admin</button>
+    </div>
+
+    <div id="adminPanel" style="display:none;">
+      <div class="stats" id="statsBox"></div>
+      <h3>Create Key + Link Google Play Code</h3>
+      <input id="newPrivateKey" type="text" placeholder="Optional custom key" />
+      <input id="newPlayCode" type="text" placeholder="Google Play redeem code" />
+      <button onclick="createKey()">Create Key (15-Day Expiry)</button>
+      <button onclick="downloadCsv()">Export CSV</button>
+      <div id="adminMsg" class="result" style="display:none;"></div>
+
+      <h3>Keys Inventory</h3>
+      <table>
+        <thead>
+          <tr><th>Key</th><th>Status</th><th>Play Code</th><th>Expires</th></tr>
+        </thead>
+        <tbody id="keysTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let adminToken = "";
+
+    async function redeemKey() {
+      const privateKey = document.getElementById("customerKey").value;
+      const res = await fetch("/api/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ privateKey })
+      });
+      const data = await res.json();
+      const box = document.getElementById("customerResult");
+      box.style.display = "block";
+      box.innerHTML = res.ok
+        ? `<strong>${data.message}</strong><br/><code>${data.playCode}</code>`
+        : `<span style="color:#b91c1c;">${data.error}</span>`;
+    }
+
+    async function loginAdmin() {
+      adminToken = document.getElementById("adminPass").value;
+      const ok = await loadDashboard();
+      if (ok) {
+        document.getElementById("adminLogin").style.display = "none";
+        document.getElementById("adminPanel").style.display = "block";
+      } else {
+        alert("Invalid admin password.");
+      }
+    }
+
+    async function loadDashboard() {
+      const res = await fetch("/api/admin/dashboard", {
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const s = data.summary;
+      document.getElementById("statsBox").innerHTML = `
+        <div class="stat"><strong>${s.total}</strong><div>Total</div></div>
+        <div class="stat"><strong>${s.unused}</strong><div>Unused</div></div>
+        <div class="stat"><strong>${s.used}</strong><div>Used</div></div>
+        <div class="stat"><strong>${s.expired}</strong><div>Expired</div></div>
+      `;
+      document.getElementById("keysTable").innerHTML = data.keys.map(k => `
+        <tr>
+          <td>${k.private_key}</td>
+          <td>${k.status}</td>
+          <td>${k.play_code}</td>
+          <td>${new Date(k.expires_at).toLocaleDateString()}</td>
+        </tr>
+      `).join("");
+      return true;
+    }
+
+    async function createKey() {
+      const privateKey = document.getElementById("newPrivateKey").value;
+      const playCode = document.getElementById("newPlayCode").value;
+      const res = await fetch("/api/admin/keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`
+        },
+        body: JSON.stringify({ privateKey, playCode })
+      });
+      const data = await res.json();
+      const msg = document.getElementById("adminMsg");
+      msg.style.display = "block";
+      msg.textContent = res.ok
+        ? `Created key: ${data.privateKey} (Expires: ${new Date(data.expiresAt).toLocaleString()})`
+        : data.error;
+      document.getElementById("newPrivateKey").value = "";
+      document.getElementById("newPlayCode").value = "";
+      loadDashboard();
+    }
+
+    async function downloadCsv() {
+      const res = await fetch("/api/admin/export.csv", {
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "lili-redeem-keys.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
