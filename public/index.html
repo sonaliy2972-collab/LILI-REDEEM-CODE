@@ -61,10 +61,10 @@
 
             <div class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Private Key</label>
+                    <label for="customerKey" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Private Key</label>
                     <input id="customerKey" type="text" placeholder="e.g. LILI-XXXXXXXX" class="glass-input w-full px-4 py-3.5 rounded-xl font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all shadow-inner uppercase placeholder:normal-case" />
                 </div>
-                <button onclick="redeemKey()" id="redeemBtn" class="gold-button w-full py-3.5 rounded-xl text-sm flex items-center justify-center space-x-2 cursor-pointer shadow-lg">
+                <button type="button" onclick="redeemKey()" id="redeemBtn" class="gold-button w-full py-3.5 rounded-xl text-sm flex items-center justify-center space-x-2 cursor-pointer shadow-lg">
                     <span>Validate & Redeem</span>
                     <svg id="redeemLoader" class="w-4 h-4 animate-spin hidden" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                 </button>
@@ -87,7 +87,276 @@
 
             <div id="adminLogin" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Admin Password</label>
+                    <label for="adminPass" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Admin Password</label>
                     <input id="adminPass" type="password" placeholder="••••••••" class="glass-input w-full px-4 py-3.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all shadow-inner" />
                 </div>
-                <button onclick="loginAdmin()" class="w
+                <button type="button" onclick="loginAdmin()" class="w-full py-3.5 px-4 bg-slate-800 hover:bg-slate-700 text-white font-medium rounded-xl text-sm transition-all border border-slate-700 shadow-sm flex items-center justify-center space-x-2">
+                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                    <span>Authenticate Console</span>
+                </button>
+            </div>
+
+            <div id="adminPanel" class="hidden space-y-6 animate__animated animate__fadeIn">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="statsBox"></div>
+
+                <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 space-y-4">
+                    <h3 class="text-sm font-semibold text-slate-200">Generate New Key</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input id="newPrivateKey" type="text" placeholder="Custom Key (Optional)" class="glass-input px-3.5 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 uppercase placeholder:normal-case font-mono" />
+                        <input id="newPlayCode" type="text" placeholder="Google Play Redeem Code" class="glass-input px-3.5 py-2.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono" />
+                    </div>
+                    <div class="flex space-x-3">
+                        <button type="button" onclick="createKey()" class="gold-button flex-1 py-2.5 rounded-xl text-xs flex items-center justify-center space-x-1.5 shadow-md">
+                            <span>Issue 15-Day Key</span>
+                        </button>
+                        <button type="button" onclick="downloadCsv()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium rounded-xl text-xs transition-all border border-slate-700 flex items-center space-x-1.5">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            <span>Export CSV</span>
+                        </button>
+                    </div>
+                    <div id="adminMsg" class="p-3 rounded-xl text-xs hidden font-medium"></div>
+                </div>
+
+                <div class="space-y-3">
+                    <h3 class="text-sm font-semibold text-slate-200">Active Inventory</h3>
+                    <div class="overflow-x-auto border border-slate-800 rounded-2xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-900 text-slate-400 uppercase tracking-wider border-b border-slate-800">
+                                <tr>
+                                    <th class="p-3.5 font-semibold">Key</th>
+                                    <th class="p-3.5 font-semibold">Status</th>
+                                    <th class="p-3.5 font-semibold">Play Code</th>
+                                    <th class="p-3.5 font-semibold text-right">Expires</th>
+                                </tr>
+                            </thead>
+                            <tbody id="keysTable" class="divide-y divide-slate-800/60 bg-slate-950/40 font-mono"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="text-center text-xs text-slate-500 pt-4 flex flex-col items-center space-y-2">
+            <div class="flex items-center space-x-1">
+                <span>Secured by Lili Finance Protocol</span>
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span>Partner: Lili Finance</span>
+            </div>
+            <p>© 2026 Lili Finance. All rights reserved.</p>
+        </footer>
+    </main>
+
+    <script>
+        let adminToken = "";
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const adminPassInput = document.getElementById("adminPass");
+            if (adminPassInput) {
+                adminPassInput.addEventListener("keydown", (event) => {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        loginAdmin();
+                    }
+                });
+            }
+        });
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            document.getElementById("toastMsg").innerText = msg;
+            toast.className = "toast show py-3 px-6 flex items-center space-x-2 bg-emerald-600";
+            setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+        }
+
+        async function copyToClipboard(text, element) {
+            try {
+                await navigator.clipboard.writeText(text);
+                const originalText = element.innerText;
+                element.innerHTML = '<span class="text-emerald-400 font-semibold flex items-center"><svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg> Copied!</span>';
+                showToast("Code copied to clipboard!");
+                setTimeout(() => { element.innerText = originalText; }, 2000);
+            } catch (err) {
+                showToast("Failed to copy");
+            }
+        }
+
+        async function redeemKey() {
+            const btn = document.getElementById("redeemBtn");
+            const loader = document.getElementById("redeemLoader");
+            const box = document.getElementById("customerResult");
+            const keyInput = document.getElementById("customerKey").value.trim();
+
+            if (!keyInput) {
+                showToast("Please enter a private key");
+                return;
+            }
+
+            btn.disabled = true;
+            loader.classList.remove("hidden");
+
+            try {
+                const res = await fetch("/api/redeem", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ privateKey: keyInput })
+                });
+                const data = await res.json();
+
+                box.classList.remove("hidden");
+                if (res.ok) {
+                    confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+                    box.innerHTML = `
+                        <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-6 text-center space-y-4">
+                            <div class="w-12 h-12 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto animate-bounce border border-emerald-500/40">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                            </div>
+                            <div>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-2">
+                                    Success • Validated
+                                </span>
+                                <h3 class="text-lg font-bold text-white">Your Google Play Code is Ready</h3>
+                                <p class="text-xs text-slate-400 mt-1">Presented in partnership with Lili Finance</p>
+                            </div>
+                            
+                            <div class="relative max-w-sm mx-auto bg-gradient-to-br from-slate-900 to-slate-950 rounded-2xl p-5 border border-slate-700 shadow-2xl overflow-hidden sheen-effect group">
+                                <div class="flex items-center justify-between mb-3">
+                                    <span class="text-[10px] font-bold text-amber-500 tracking-widest uppercase flex items-center">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 animate-pulse"></span>
+                                        Lili Finance Asset
+                                    </span>
+                                    <span class="text-[10px] text-slate-400 font-mono">Google Play</span>
+                                </div>
+                                <div onclick="copyToClipboard('${data.playCode}', this)" class="cursor-pointer bg-slate-950/80 hover:bg-slate-800 p-4 rounded-xl border border-slate-800 transition-all flex items-center justify-between group-hover:border-amber-500/40">
+                                    <code class="text-base sm:text-lg font-mono font-bold text-white tracking-wider">${data.playCode}</code>
+                                    <span class="text-xs text-amber-500 group-hover:text-amber-400 font-medium ml-2 flex items-center">
+                                        <svg class="w-4 h-4 mr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                                        Copy
+                                    </span>
+                                </div>
+                                <p class="text-[10px] text-slate-500 mt-3 text-center">Click code block above to instantly copy to clipboard</p>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    box.innerHTML = `
+                        <div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-5 text-center space-y-2">
+                            <div class="inline-flex items-center text-red-400 font-bold text-sm">
+                                <svg class="w-5 h-5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                Redemption Failed
+                            </div>
+                            <p class="text-xs text-red-300">${data.error || "Unable to redeem key."}</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                box.classList.remove("hidden");
+                box.innerHTML = `<div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-5 text-center text-red-300 text-xs font-semibold">Connection error. Please try again.</div>`;
+            } finally {
+                btn.disabled = false;
+                loader.classList.add("hidden");
+            }
+        }
+
+        async function loginAdmin() {
+            adminToken = document.getElementById("adminPass").value.trim();
+            if (!adminToken) {
+                showToast("Please enter the admin password");
+                return;
+            }
+            const ok = await loadDashboard();
+            if (ok) {
+                document.getElementById("adminLogin").classList.add("hidden");
+                document.getElementById("adminPanel").classList.remove("hidden");
+            } else {
+                alert("Invalid admin password or server unavailable.");
+            }
+        }
+
+        async function loadDashboard() {
+            try {
+                const res = await fetch("/api/admin/dashboard", {
+                    headers: { Authorization: `Bearer ${adminToken}` }
+                });
+                if (!res.ok) return false;
+                const data = await res.json();
+                const s = data.summary || { total: 0, unused: 0, used: 0, expired: 0 };
+                const keys = Array.isArray(data.keys) ? data.keys : [];
+
+                document.getElementById("statsBox").innerHTML = `
+                    <div class="bg-slate-900/60 p-3.5 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-white">${s.total}</div><div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mt-0.5">Total</div></div>
+                    <div class="bg-slate-900/60 p-3.5 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-emerald-400">${s.unused}</div><div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mt-0.5">Unused</div></div>
+                    <div class="bg-slate-900/60 p-3.5 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-amber-400">${s.used}</div><div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mt-0.5">Used</div></div>
+                    <div class="bg-slate-900/60 p-3.5 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-rose-400">${s.expired}</div><div class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold mt-0.5">Expired</div></div>
+                `;
+
+                document.getElementById("keysTable").innerHTML = keys.map(k => {
+                    let badgeClass = "bg-emerald-500/10 text-emerald-400 border-emerald-500/20";
+                    if (k.status === "used") badgeClass = "bg-amber-500/10 text-amber-400 border-amber-500/20";
+                    if (k.status === "expired") badgeClass = "bg-rose-500/10 text-rose-400 border-rose-500/20";
+                    return `
+                        <tr class="hover:bg-slate-900/40 transition-colors">
+                            <td class="p-3.5 font-bold text-slate-200">${k.private_key}</td>
+                            <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass}">${k.status}</span></td>
+                            <td class="p-3.5 text-slate-400">${k.play_code}</td>
+                            <td class="p-3.5 text-right text-slate-500">${new Date(k.expires_at).toLocaleDateString()}</td>
+                        </tr>
+                    `;
+                }).join("");
+                return true;
+            } catch (err) {
+                return false;
+            }
+        }
+
+        async function createKey() {
+            const privateKey = document.getElementById("newPrivateKey").value.trim();
+            const playCode = document.getElementById("newPlayCode").value.trim();
+            const msg = document.getElementById("adminMsg");
+
+            msg.classList.remove("hidden");
+            try {
+                const res = await fetch("/api/admin/keys", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+                    body: JSON.stringify({ privateKey, playCode })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    msg.className = "p-3 rounded-xl text-xs font-medium bg-emerald-950/60 text-emerald-300 border border-emerald-500/30 mb-4";
+                    msg.textContent = `Issued: ${data.privateKey}`;
+                    document.getElementById("newPrivateKey").value = "";
+                    document.getElementById("newPlayCode").value = "";
+                    loadDashboard();
+                } else {
+                    msg.className = "p-3 rounded-xl text-xs font-medium bg-red-950/60 text-red-300 border border-red-500/30 mb-4";
+                    msg.textContent = data.error || "Could not create key.";
+                }
+            } catch (err) {
+                msg.className = "p-3 rounded-xl text-xs font-medium bg-red-950/60 text-red-300 border border-red-500/30 mb-4";
+                msg.textContent = "Network error while creating key.";
+            }
+        }
+
+        async function downloadCsv() {
+            try {
+                const res = await fetch("/api/admin/export.csv", {
+                    headers: { Authorization: `Bearer ${adminToken}` }
+                });
+                if (!res.ok) {
+                    showToast("Failed to export CSV");
+                    return;
+                }
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "lili-redeem-keys.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch (err) {
+                showToast("Error downloading CSV");
+            }
+        }
+    </script>
+</body>
+</html>
