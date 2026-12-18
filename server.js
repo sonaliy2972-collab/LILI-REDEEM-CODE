@@ -1,440 +1,421 @@
-const express = require("express");
-const path = require("path");
-const crypto = require("crypto");
-const { Pool } = require("pg");
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lili Redeem Code - Lili Finance</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        code, .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .glass-card { background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        .glass-input { background: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; }
+        .glass-input::placeholder { color: #94a3b8; }
+        .golden-gradient { background: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .gold-button { background: linear-gradient(135deg, #F59E0B, #D97706); color: #0F172A; font-weight: 600; transition: all 0.2s ease; }
+        .gold-button:hover { transform: translateY(-2px); box-shadow: 0 10px 20px -10px rgba(217, 119, 6, 0.5); }
+        .toast { visibility: hidden; min-width: 250px; margin-left: -125px; background-color: #10B981; color: #fff; text-align: center; border-radius: 8px; position: fixed; z-index: 1000; left: 50%; bottom: 30px; font-size: 0.875rem; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4); }
+        .toast.show { visibility: visible; animation: fadeIn 0.5s, fadeOut 0.5s 2.5s; }
+        @keyframes fadeIn { from { bottom: 0; opacity: 0; } to { bottom: 30px; opacity: 1; } }
+        @keyframes fadeOut { from { bottom: 30px; opacity: 1; } to { bottom: 0; opacity: 0; } }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen py-8 px-4 relative overflow-x-hidden">
+    <div class="fixed top-0 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="fixed bottom-0 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
-const app = express();
-const PORT = process.env.PORT || 3000;
-const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || "").trim();
+    <div id="toast" class="toast py-3 px-6 flex items-center space-x-2">
+        <span id="toastMsg">Copied!</span>
+    </div>
 
-app.disable("x-powered-by");
-app.use(express.json({ limit: "64kb" }));
-app.use(express.static(path.join(__dirname, "public")));
+    <main class="max-w-2xl mx-auto relative z-10 space-y-8">
+        <header class="text-center space-y-3">
+            <div class="inline-flex items-center space-x-2 bg-slate-900/80 border border-amber-500/30 px-4 py-1.5 rounded-full shadow-inner">
+                <span class="text-xs font-semibold tracking-wider uppercase golden-gradient">Branding by LILI FINANCE</span>
+            </div>
+            <h1 class="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">Lili Redeem Code</h1>
+            <p class="text-slate-400 text-sm">Secure digital asset redemption portal</p>
+        </header>
 
-const connectionString = process.env.DATABASE_URL;
-const isLocalDb =
-    !connectionString ||
-    connectionString.includes("localhost") ||
-    connectionString.includes("127.0.0.1");
+        <section class="glass-card rounded-3xl p-6 sm:p-8 shadow-2xl">
+            <h2 class="text-xl font-bold text-white mb-1">Redeem Your Key</h2>
+            <p class="text-slate-400 text-xs mb-5">Enter your Private Key (<code>LILI-...</code>) or approved Ticket Secret Key (<code>TKT-...</code>)</p>
+            <div class="space-y-4">
+                <input id="customerKey" type="text" placeholder="e.g. LILI-XXXXXXXX or TKT-XXXXXXXX" class="glass-input w-full px-4 py-3.5 rounded-xl font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 uppercase placeholder:normal-case" />
+                <button type="button" onclick="redeemKey()" id="redeemBtn" class="gold-button w-full py-3.5 rounded-xl text-sm flex items-center justify-center space-x-2 cursor-pointer shadow-lg">
+                    <span>Validate &amp; Redeem</span>
+                </button>
+            </div>
+            <div id="customerResult" class="mt-6 hidden"></div>
+        </section>
 
-const pool = new Pool({
-    connectionString,
-    ssl: isLocalDb ? false : { rejectUnauthorized: false },
-});
+        <section class="glass-card rounded-3xl p-6 sm:p-8 shadow-xl">
+            <h2 class="text-xl font-bold text-white mb-1">Raise a Ticket</h2>
+            <p class="text-slate-400 text-xs mb-5">Enter your registered Name and Account Number to get a Secret Key</p>
+            <div class="space-y-3">
+                <input id="ticketName" type="text" placeholder="Your Full Name" class="glass-input w-full px-4 py-3 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <input id="ticketAccountNo" type="text" placeholder="Account Number" class="glass-input w-full px-4 py-3 rounded-xl font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <button type="button" onclick="raiseTicket()" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-sm transition-all">
+                    Submit Ticket &amp; Get Secret Key
+                </button>
+            </div>
+            <div id="ticketResult" class="mt-4 hidden"></div>
+        </section>
 
-async function initDb() {
-    if (!connectionString) {
-        throw new Error("DATABASE_URL is not configured.");
-    }
+        <section class="glass-card rounded-3xl p-6 sm:p-8 shadow-xl">
+            <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Admin Portal</h2>
+                    <p class="text-slate-400 text-xs">Manage keys, accounts, and 1-hour ticket approvals</p>
+                </div>
+                <span class="px-2.5 py-0.5 rounded-full text-xs bg-slate-800 text-emerald-400 border border-slate-700">Protected</span>
+            </div>
 
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS redeem_keys (
-            id SERIAL PRIMARY KEY,
-            private_key TEXT UNIQUE NOT NULL,
-            play_code TEXT NOT NULL,
-            used_at TIMESTAMPTZ NULL,
-            expires_at TIMESTAMPTZ NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-    `);
+            <div id="adminLogin" class="space-y-4">
+                <input id="adminPass" type="password" placeholder="Admin Password" class="glass-input w-full px-4 py-3.5 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <button type="button" onclick="loginAdmin()" class="w-full py-3.5 px-4 bg-slate-800 hover:bg-slate-700 text-white font-medium rounded-xl text-sm border border-slate-700">
+                    Authenticate Console
+                </button>
+            </div>
 
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS accounts (
-            id SERIAL PRIMARY KEY,
-            name TEXT NOT NULL,
-            account_number TEXT UNIQUE NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-    `);
+            <div id="adminPanel" class="hidden space-y-6">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="statsBox"></div>
 
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS tickets (
-            id SERIAL PRIMARY KEY,
-            account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-            secret_key TEXT UNIQUE NOT NULL,
-            play_code TEXT NULL,
-            status TEXT NOT NULL DEFAULT 'pending',
-            approved_at TIMESTAMPTZ NULL,
-            approval_expires_at TIMESTAMPTZ NULL,
-            used_at TIMESTAMPTZ NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        );
-    `);
+                <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 space-y-3">
+                    <h3 class="text-sm font-semibold text-slate-200">1. Generate New Redeem Key</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input id="newPrivateKey" type="text" placeholder="Custom Key (Optional)" class="glass-input px-3.5 py-2.5 rounded-xl text-sm uppercase font-mono" />
+                        <input id="newPlayCode" type="text" placeholder="Google Play Redeem Code" class="glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono" />
+                    </div>
+                    <div class="flex space-x-3">
+                        <button type="button" onclick="createKey()" class="gold-button flex-1 py-2.5 rounded-xl text-xs">Issue 15-Day Key</button>
+                        <button type="button" onclick="downloadCsv()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs border border-slate-700">Export CSV</button>
+                    </div>
+                    <div id="adminMsg" class="p-3 rounded-xl text-xs hidden"></div>
+                </div>
 
-    console.log("Postgres connected & tables ready.");
-}
+                <div class="bg-slate-900/60 p-5 rounded-2xl border border-slate-800 space-y-3">
+                    <h3 class="text-sm font-semibold text-slate-200">2. Create User Account (for Tickets)</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input id="newAccName" type="text" placeholder="User Name" class="glass-input px-3.5 py-2.5 rounded-xl text-sm" />
+                        <input id="newAccNumber" type="text" placeholder="Account Number" class="glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono" />
+                    </div>
+                    <button type="button" onclick="createAccount()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl text-xs">Create Account</button>
+                    <div id="accountMsg" class="p-3 rounded-xl text-xs hidden"></div>
+                </div>
 
-function generateKey(prefix = "LILI") {
-    return `${prefix}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-}
+                <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-slate-200">Tickets Queue (Approve for 1 Hour)</h3>
+                    <div class="overflow-x-auto border border-slate-800 rounded-2xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-900 text-slate-400 uppercase border-b border-slate-800">
+                                <tr>
+                                    <th class="p-3">Secret Key</th>
+                                    <th class="p-3">User / Acc No</th>
+                                    <th class="p-3">Status</th>
+                                    <th class="p-3 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ticketsTable" class="divide-y divide-slate-800/60 bg-slate-950/40 font-mono"></tbody>
+                        </table>
+                    </div>
+                </div>
 
-function timingSafeEqualString(a, b) {
-    const bufA = Buffer.from(String(a), "utf8");
-    const bufB = Buffer.from(String(b), "utf8");
-    if (bufA.length !== bufB.length) return false;
-    return crypto.timingSafeEqual(bufA, bufB);
-}
+                <div class="space-y-2">
+                    <h3 class="text-sm font-semibold text-slate-200">Active Key Inventory</h3>
+                    <div class="overflow-x-auto border border-slate-800 rounded-2xl">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-900 text-slate-400 uppercase border-b border-slate-800">
+                                <tr>
+                                    <th class="p-3">Key</th>
+                                    <th class="p-3">Status</th>
+                                    <th class="p-3">Play Code</th>
+                                    <th class="p-3 text-right">Expires</th>
+                                </tr>
+                            </thead>
+                            <tbody id="keysTable" class="divide-y divide-slate-800/60 bg-slate-950/40 font-mono"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
 
-function requireAdmin(req, res, next) {
-    if (!ADMIN_PASSWORD) {
-        return res.status(500).json({ error: "ADMIN_PASSWORD is not configured on the server." });
-    }
-    const authHeader = req.headers.authorization || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    <script>
+        let adminToken = "";
 
-    if (!token || !timingSafeEqualString(token, ADMIN_PASSWORD)) {
-        return res.status(401).json({ error: "Invalid admin password." });
-    }
-    return next();
-}
-
-function getKeyStatus(row) {
-    if (row.used_at) return "used";
-    if (new Date(row.expires_at) <= new Date()) return "expired";
-    return "unused";
-}
-
-function getTicketStatus(row) {
-    if (row.used_at || row.status === "used") return "used";
-    if (
-        row.status === "approved" &&
-        row.approval_expires_at &&
-        new Date(row.approval_expires_at) <= new Date()
-    ) {
-        return "expired";
-    }
-    return row.status;
-}
-
-function csvCell(value) {
-    const str = String(value ?? "");
-    const safe = /^[=+\-@]/.test(str) ? `'${str}` : str;
-    return `"${safe.replace(/"/g, '""')}"`;
-}
-
-// PUBLIC: Redeem a Private Key (LILI-...) OR approved Ticket Secret Key (TKT-...)
-app.post("/api/redeem", async (req, res) => {
-    const client = await pool.connect();
-    let inTx = false;
-    try {
-        const rawKey = req.body && req.body.privateKey
-            ? String(req.body.privateKey).trim().toUpperCase()
-            : "";
-
-        if (!rawKey) {
-            return res.status(400).json({ error: "Please enter a key." });
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
         }
 
-        await client.query("BEGIN");
-        inTx = true;
-
-        if (rawKey.startsWith("TKT-")) {
-            const ticketRes = await client.query(
-                "SELECT * FROM tickets WHERE UPPER(secret_key) = $1 FOR UPDATE",
-                [rawKey]
-            );
-
-            if (ticketRes.rows.length === 0) {
-                await client.query("ROLLBACK");
-                inTx = false;
-                return res.status(404).json({ error: "Invalid ticket secret key." });
+        async function parseJsonSafe(res) {
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                return { error: text || `Request failed (${res.status})` };
             }
+        }
 
-            const ticket = ticketRes.rows[0];
-            if (ticket.used_at || ticket.status === "used") {
-                await client.query("ROLLBACK");
-                inTx = false;
-                return res.status(400).json({ error: "This ticket has already been redeemed." });
-            }
-            if (ticket.status === "pending") {
-                await client.query("ROLLBACK");
-                inTx = false;
-                return res.status(403).json({ error: "This ticket is still waiting for admin approval." });
-            }
-            if (
-                !ticket.approval_expires_at ||
-                new Date(ticket.approval_expires_at) <= new Date()
-            ) {
-                await client.query("UPDATE tickets SET status = 'expired' WHERE id = $1", [ticket.id]);
-                await client.query("COMMIT");
-                inTx = false;
-                return res.status(400).json({
-                    error: "The 1-hour approval window has expired. Ask admin to re-approve.",
+        document.addEventListener("DOMContentLoaded", () => {
+            const adminPassInput = document.getElementById("adminPass");
+            if (adminPassInput) {
+                adminPassInput.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") { e.preventDefault(); loginAdmin(); }
                 });
             }
+        });
 
-            const keyRes = await client.query(
-                `SELECT * FROM redeem_keys
-                 WHERE used_at IS NULL AND expires_at > NOW()
-                 ORDER BY created_at ASC
-                 LIMIT 1
-                 FOR UPDATE SKIP LOCKED`
-            );
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            document.getElementById("toastMsg").textContent = msg;
+            toast.className = "toast show py-3 px-6 bg-emerald-600";
+            setTimeout(() => { toast.className = toast.className.replace("show", ""); }, 3000);
+        }
 
-            if (keyRes.rows.length === 0) {
-                await client.query("ROLLBACK");
-                inTx = false;
-                return res.status(400).json({ error: "No unused redeem codes left in inventory." });
+        async function copyText(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+                showToast("Copied to clipboard!");
+            } catch {
+                showToast("Copy failed");
             }
-
-            const chosenKey = keyRes.rows[0];
-            await client.query("UPDATE redeem_keys SET used_at = NOW() WHERE id = $1", [chosenKey.id]);
-            await client.query(
-                "UPDATE tickets SET status = 'used', used_at = NOW(), play_code = $1 WHERE id = $2",
-                [chosenKey.play_code, ticket.id]
-            );
-
-            await client.query("COMMIT");
-            inTx = false;
-            return res.json({ playCode: chosenKey.play_code });
         }
 
-        const result = await client.query(
-            "SELECT * FROM redeem_keys WHERE UPPER(private_key) = $1 FOR UPDATE",
-            [rawKey]
-        );
+        async function redeemKey() {
+            const keyInput = document.getElementById("customerKey").value.trim();
+            const box = document.getElementById("customerResult");
+            if (!keyInput) return showToast("Please enter a key");
 
-        if (result.rows.length === 0) {
-            await client.query("ROLLBACK");
-            inTx = false;
-            return res.status(404).json({ error: "Invalid private key." });
+            try {
+                const res = await fetch("/api/redeem", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ privateKey: keyInput })
+                });
+                const data = await parseJsonSafe(res);
+                box.classList.remove("hidden");
+
+                if (res.ok && data.playCode) {
+                    if (typeof confetti === "function") {
+                        confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+                    }
+                    const safeCode = escapeHtml(data.playCode);
+                    const copyBtn = document.createElement("div");
+                    copyBtn.className = "cursor-pointer bg-slate-900 p-4 rounded-xl border border-slate-700 font-mono text-lg font-bold text-white tracking-wider";
+                    copyBtn.textContent = data.playCode;
+                    copyBtn.onclick = () => copyText(data.playCode);
+
+                    box.innerHTML = `
+                        <div class="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-5 text-center space-y-3">
+                            <div class="text-emerald-400 font-bold text-sm">Success! Your Google Play Code:</div>
+                            <div id="playCodeSlot"></div>
+                            <div class="text-[11px] text-slate-400">Click the code to copy</div>
+                        </div>`;
+                    document.getElementById("playCodeSlot").replaceWith(copyBtn);
+                } else {
+                    box.innerHTML = `<div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-4 text-center text-red-300 text-xs">${escapeHtml(data.error || "Redemption failed.")}</div>`;
+                }
+            } catch {
+                box.classList.remove("hidden");
+                box.innerHTML = `<div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-4 text-center text-red-300 text-xs">Connection error.</div>`;
+            }
         }
 
-        const row = result.rows[0];
-        if (row.used_at) {
-            await client.query("ROLLBACK");
-            inTx = false;
-            return res.status(400).json({ error: "This key has already been redeemed." });
-        }
-        if (new Date(row.expires_at) <= new Date()) {
-            await client.query("ROLLBACK");
-            inTx = false;
-            return res.status(400).json({ error: "This key has expired." });
-        }
+        async function raiseTicket() {
+            const name = document.getElementById("ticketName").value.trim();
+            const accountNumber = document.getElementById("ticketAccountNo").value.trim();
+            const box = document.getElementById("ticketResult");
+            if (!name || !accountNumber) return showToast("Enter Name and Account Number");
 
-        await client.query("UPDATE redeem_keys SET used_at = NOW() WHERE id = $1", [row.id]);
-        await client.query("COMMIT");
-        inTx = false;
-        return res.json({ playCode: row.play_code });
-    } catch (err) {
-        if (inTx) {
-            try { await client.query("ROLLBACK"); } catch (_) {}
-        }
-        console.error("Redeem error:", err);
-        return res.status(500).json({ error: "Server error while redeeming key." });
-    } finally {
-        client.release();
-    }
-});
+            try {
+                const res = await fetch("/api/tickets", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ name, accountNumber })
+                });
+                const data = await parseJsonSafe(res);
+                box.classList.remove("hidden");
 
-// PUBLIC: Raise a Ticket using Name + Account Number
-app.post("/api/tickets", async (req, res) => {
-    try {
-        const name = req.body && req.body.name ? String(req.body.name).trim() : "";
-        const accountNumber = req.body && req.body.accountNumber
-            ? String(req.body.accountNumber).trim()
-            : "";
+                if (res.ok && data.secretKey) {
+                    const keySlot = document.createElement("div");
+                    keySlot.className = "cursor-pointer bg-slate-900 p-3 rounded-xl border border-slate-700 font-mono text-base font-bold text-white";
+                    keySlot.textContent = data.secretKey;
+                    keySlot.onclick = () => copyText(data.secretKey);
 
-        if (!name || !accountNumber) {
-            return res.status(400).json({ error: "Name and Account Number are required." });
-        }
-
-        const accRes = await pool.query(
-            "SELECT id FROM accounts WHERE LOWER(name) = LOWER($1) AND account_number = $2",
-            [name, accountNumber]
-        );
-
-        if (accRes.rows.length === 0) {
-            return res.status(404).json({ error: "Account not found. Check your Name and Account Number." });
+                    box.innerHTML = `
+                        <div class="bg-blue-950/40 border border-blue-500/30 rounded-2xl p-4 text-center space-y-2">
+                            <div class="text-blue-300 text-xs font-semibold">Ticket Created! Your Secret Key:</div>
+                            <div id="secretKeySlot"></div>
+                            <div class="text-[11px] text-slate-400">Ask admin to approve for 1 hour, then paste this key into Redeem Your Key above.</div>
+                        </div>`;
+                    document.getElementById("secretKeySlot").replaceWith(keySlot);
+                    document.getElementById("ticketName").value = "";
+                    document.getElementById("ticketAccountNo").value = "";
+                } else {
+                    box.innerHTML = `<div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-3 text-center text-red-300 text-xs">${escapeHtml(data.error || "Could not create ticket.")}</div>`;
+                }
+            } catch {
+                box.classList.remove("hidden");
+                box.innerHTML = `<div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-3 text-center text-red-300 text-xs">Connection error.</div>`;
+            }
         }
 
-        const secretKey = generateKey("TKT");
-        await pool.query(
-            "INSERT INTO tickets (account_id, secret_key, status) VALUES ($1, $2, 'pending')",
-            [accRes.rows[0].id, secretKey]
-        );
-
-        return res.status(201).json({
-            secretKey,
-            status: "pending",
-            message: "Ticket created! Wait for admin approval (1-hour window).",
-        });
-    } catch (err) {
-        console.error("Create ticket error:", err);
-        return res.status(500).json({ error: "Server error creating ticket." });
-    }
-});
-
-// ADMIN: Dashboard summary, accounts, tickets, and keys
-app.get("/api/admin/dashboard", requireAdmin, async (req, res) => {
-    try {
-        const [keysRes, accountsRes, ticketsRes] = await Promise.all([
-            pool.query(
-                "SELECT private_key, play_code, used_at, expires_at, created_at FROM redeem_keys ORDER BY created_at DESC"
-            ),
-            pool.query(
-                "SELECT id, name, account_number, created_at FROM accounts ORDER BY created_at DESC"
-            ),
-            pool.query(`
-                SELECT t.id, t.secret_key, t.status, t.play_code, t.approved_at,
-                       t.approval_expires_at, t.used_at, t.created_at,
-                       a.name AS account_name, a.account_number
-                FROM tickets t
-                JOIN accounts a ON a.id = t.account_id
-                ORDER BY t.created_at DESC
-            `),
-        ]);
-
-        const summary = { total: 0, unused: 0, used: 0, expired: 0 };
-        const keys = keysRes.rows.map((row) => {
-            const status = getKeyStatus(row);
-            summary.total += 1;
-            summary[status] += 1;
-            return {
-                private_key: row.private_key,
-                play_code: row.play_code,
-                status,
-                expires_at: row.expires_at,
-                created_at: row.created_at,
-            };
-        });
-
-        const tickets = ticketsRes.rows.map((row) => ({
-            ...row,
-            status: getTicketStatus(row),
-        }));
-
-        return res.json({ summary, keys, accounts: accountsRes.rows, tickets });
-    } catch (err) {
-        console.error("Dashboard error:", err);
-        return res.status(500).json({ error: "Server error loading dashboard." });
-    }
-});
-
-// ADMIN: Create a new 15-day redeem key
-app.post("/api/admin/keys", requireAdmin, async (req, res) => {
-    try {
-        const customKey = req.body && req.body.privateKey
-            ? String(req.body.privateKey).trim().toUpperCase()
-            : "";
-        const playCode = req.body && req.body.playCode
-            ? String(req.body.playCode).trim()
-            : "";
-
-        if (!playCode) {
-            return res.status(400).json({ error: "Google Play Redeem Code is required." });
+        async function loginAdmin() {
+            adminToken = document.getElementById("adminPass").value.trim();
+            if (!adminToken) return showToast("Enter admin password");
+            const ok = await loadDashboard();
+            if (ok) {
+                document.getElementById("adminLogin").classList.add("hidden");
+                document.getElementById("adminPanel").classList.remove("hidden");
+            } else {
+                alert("Invalid admin password or server unavailable.");
+            }
         }
 
-        const privateKey = customKey || generateKey("LILI");
-        const expiresAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
+        async function loadDashboard() {
+            try {
+                const res = await fetch("/api/admin/dashboard", {
+                    headers: { Authorization: `Bearer ${adminToken}` }
+                });
+                if (!res.ok) return false;
+                const data = await parseJsonSafe(res);
+                const s = data.summary || { total: 0, unused: 0, used: 0, expired: 0 };
 
-        await pool.query(
-            "INSERT INTO redeem_keys (private_key, play_code, expires_at) VALUES ($1, $2, $3)",
-            [privateKey, playCode, expiresAt]
-        );
+                document.getElementById("statsBox").innerHTML = `
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-white">${escapeHtml(s.total)}</div><div class="text-[10px] text-slate-400 uppercase">Total Keys</div></div>
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-emerald-400">${escapeHtml(s.unused)}</div><div class="text-[10px] text-slate-400 uppercase">Unused</div></div>
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-amber-400">${escapeHtml(s.used)}</div><div class="text-[10px] text-slate-400 uppercase">Used</div></div>
+                    <div class="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 text-center"><div class="text-xl font-bold text-blue-400">${escapeHtml((data.tickets || []).length)}</div><div class="text-[10px] text-slate-400 uppercase">Tickets</div></div>
+                `;
 
-        return res.status(201).json({ privateKey, playCode, expiresAt });
-    } catch (err) {
-        if (err.code === "23505") {
-            return res.status(409).json({ error: "That private key already exists." });
-        }
-        console.error("Create key error:", err);
-        return res.status(500).json({ error: "Server error creating key." });
-    }
-});
+                document.getElementById("ticketsTable").innerHTML = (data.tickets || []).map((t) => `
+                    <tr>
+                        <td class="p-3 font-bold text-slate-200">${escapeHtml(t.secret_key)}</td>
+                        <td class="p-3 text-slate-400">${escapeHtml(t.account_name)} (${escapeHtml(t.account_number)})</td>
+                        <td class="p-3">${escapeHtml(t.status)}</td>
+                        <td class="p-3 text-right">
+                            ${t.status !== "used"
+                                ? `<button type="button" onclick="approveTicket(${Number(t.id)})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px]">Approve (1h)</button>`
+                                : '<span class="text-slate-500">Redeemed</span>'}
+                        </td>
+                    </tr>
+                `).join("");
 
-// ADMIN: Create a user account for ticket requests
-app.post("/api/admin/accounts", requireAdmin, async (req, res) => {
-    try {
-        const name = req.body && req.body.name ? String(req.body.name).trim() : "";
-        const accountNumber = req.body && req.body.accountNumber
-            ? String(req.body.accountNumber).trim()
-            : "";
-
-        if (!name || !accountNumber) {
-            return res.status(400).json({ error: "Name and Account Number are required." });
-        }
-
-        const result = await pool.query(
-            "INSERT INTO accounts (name, account_number) VALUES ($1, $2) RETURNING id, name, account_number, created_at",
-            [name, accountNumber]
-        );
-
-        return res.status(201).json(result.rows[0]);
-    } catch (err) {
-        if (err.code === "23505") {
-            return res.status(409).json({ error: "That account number already exists." });
-        }
-        console.error("Create account error:", err);
-        return res.status(500).json({ error: "Server error creating account." });
-    }
-});
-
-// ADMIN: Approve a ticket for 1 hour
-app.post("/api/admin/tickets/:id/approve", requireAdmin, async (req, res) => {
-    try {
-        const id = Number.parseInt(req.params.id, 10);
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({ error: "Invalid ticket ID." });
+                document.getElementById("keysTable").innerHTML = (data.keys || []).map((k) => `
+                    <tr>
+                        <td class="p-3 font-bold text-slate-200">${escapeHtml(k.private_key)}</td>
+                        <td class="p-3">${escapeHtml(k.status)}</td>
+                        <td class="p-3 text-slate-400">${escapeHtml(k.play_code)}</td>
+                        <td class="p-3 text-right text-slate-500">${escapeHtml(new Date(k.expires_at).toLocaleDateString())}</td>
+                    </tr>
+                `).join("");
+                return true;
+            } catch {
+                return false;
+            }
         }
 
-        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-        const result = await pool.query(
-            `UPDATE tickets
-             SET status = 'approved', approved_at = NOW(), approval_expires_at = $1
-             WHERE id = $2 AND used_at IS NULL
-             RETURNING id, secret_key, status, approval_expires_at`,
-            [expiresAt, id]
-        );
+        async function createKey() {
+            const privateKey = document.getElementById("newPrivateKey").value.trim();
+            const playCode = document.getElementById("newPlayCode").value.trim();
+            const msg = document.getElementById("adminMsg");
+            msg.classList.remove("hidden");
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({ error: "Ticket not found or already used." });
+            try {
+                const res = await fetch("/api/admin/keys", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+                    body: JSON.stringify({ privateKey, playCode })
+                });
+                const data = await parseJsonSafe(res);
+                msg.className = res.ok
+                    ? "p-3 rounded-xl text-xs bg-emerald-950/60 text-emerald-300"
+                    : "p-3 rounded-xl text-xs bg-red-950/60 text-red-300";
+                msg.textContent = res.ok ? `Issued: ${data.privateKey}` : (data.error || "Failed to create key.");
+                if (res.ok) {
+                    document.getElementById("newPrivateKey").value = "";
+                    document.getElementById("newPlayCode").value = "";
+                    loadDashboard();
+                }
+            } catch {
+                msg.className = "p-3 rounded-xl text-xs bg-red-950/60 text-red-300";
+                msg.textContent = "Connection error.";
+            }
         }
 
-        return res.json(result.rows[0]);
-    } catch (err) {
-        console.error("Approve ticket error:", err);
-        return res.status(500).json({ error: "Server error approving ticket." });
-    }
-});
+        async function createAccount() {
+            const name = document.getElementById("newAccName").value.trim();
+            const accountNumber = document.getElementById("newAccNumber").value.trim();
+            const msg = document.getElementById("accountMsg");
+            msg.classList.remove("hidden");
 
-// ADMIN: Export keys as CSV
-app.get("/api/admin/export.csv", requireAdmin, async (req, res) => {
-    try {
-        const result = await pool.query(
-            "SELECT private_key, play_code, used_at, expires_at, created_at FROM redeem_keys ORDER BY created_at DESC"
-        );
+            try {
+                const res = await fetch("/api/admin/accounts", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+                    body: JSON.stringify({ name, accountNumber })
+                });
+                const data = await parseJsonSafe(res);
+                msg.className = res.ok
+                    ? "p-3 rounded-xl text-xs bg-emerald-950/60 text-emerald-300"
+                    : "p-3 rounded-xl text-xs bg-red-950/60 text-red-300";
+                msg.textContent = res.ok
+                    ? `Account created: ${data.name} (${data.account_number})`
+                    : (data.error || "Failed to create account.");
+                if (res.ok) {
+                    document.getElementById("newAccName").value = "";
+                    document.getElementById("newAccNumber").value = "";
+                    loadDashboard();
+                }
+            } catch {
+                msg.className = "p-3 rounded-xl text-xs bg-red-950/60 text-red-300";
+                msg.textContent = "Connection error.";
+            }
+        }
 
-        const header = "private_key,status,play_code,expires_at,created_at\n";
-        const rows = result.rows
-            .map((row) => {
-                const status = getKeyStatus(row);
-                return [
-                    csvCell(row.private_key),
-                    csvCell(status),
-                    csvCell(row.play_code),
-                    csvCell(new Date(row.expires_at).toISOString()),
-                    csvCell(new Date(row.created_at).toISOString()),
-                ].join(",");
-            })
-            .join("\n");
+        async function approveTicket(id) {
+            try {
+                const res = await fetch(`/api/admin/tickets/${encodeURIComponent(id)}/approve`, {
+                    method: "POST",
+                    headers: { Authorization: `Bearer ${adminToken}` }
+                });
+                if (res.ok) {
+                    showToast("Ticket approved for 1 hour!");
+                    loadDashboard();
+                } else {
+                    showToast("Failed to approve ticket");
+                }
+            } catch {
+                showToast("Connection error");
+            }
+        }
 
-        res.setHeader("Content-Type", "text/csv; charset=utf-8");
-        res.setHeader("Content-Disposition", 'attachment; filename="lili-redeem-keys.csv"');
-        return res.send(header + rows);
-    } catch (err) {
-        console.error("CSV export error:", err);
-        return res.status(500).json({ error: "Server error exporting CSV." });
-    }
-});
-
-initDb()
-    .then(() => {
-        app.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
-        });
-    })
-    .catch((err) => {
-        console.error("Failed to initialize database:", err);
-        process.exit(1);
-    });
+        async function downloadCsv() {
+            try {
+                const res = await fetch("/api/admin/export.csv", {
+                    headers: { Authorization: `Bearer ${adminToken}` }
+                });
+                if (!res.ok) return showToast("Export failed");
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "lili-redeem-keys.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+            } catch {
+                showToast("Export failed");
+            }
+        }
+    </script>
+</body>
+</html>
