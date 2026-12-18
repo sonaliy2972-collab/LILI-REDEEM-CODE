@@ -8,30 +8,7 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || "").trim();
 
 app.disable("x-powered-by");
-
-// FIX #7: if you're behind a reverse proxy (Heroku, Render, Railway, nginx,
-// a load balancer, etc.), req.ip defaults to the PROXY's address for every
-// request, which silently merges every user into one rate-limit bucket.
-// Set TRUST_PROXY_HOPS to the number of proxies in front of this app
-// (usually 1) so Express reads the real client IP from X-Forwarded-For.
-if (process.env.TRUST_PROXY_HOPS) {
-    const hops = Number.parseInt(process.env.TRUST_PROXY_HOPS, 10);
-    if (Number.isInteger(hops) && hops > 0) {
-        app.set("trust proxy", hops);
-    }
-}
-
 app.use(express.json({ limit: "64kb" }));
-
-// FIX #2: handle malformed JSON bodies instead of falling through to
-// Express's default HTML error page.
-app.use((err, req, res, next) => {
-    if (err && err.type === "entity.parse.failed") {
-        return res.status(400).json({ error: "Invalid JSON body." });
-    }
-    return next(err);
-});
-
 app.use(express.static(path.join(__dirname, "public")));
 
 const connectionString = process.env.DATABASE_URL;
@@ -40,61 +17,10 @@ const isLocalDb =
     connectionString.includes("localhost") ||
     connectionString.includes("127.0.0.1");
 
-// FIX #5: don't silently disable TLS verification for every remote DB.
-// If the host gives you a CA cert, point PGSSLROOTCERT at it and we'll
-// verify properly. Only fall back to rejectUnauthorized:false if you
-// explicitly opt in via ALLOW_INSECURE_DB_SSL=true (not recommended).
-const fs = require("fs");
-let sslConfig = false;
-if (!isLocalDb) {
-    if (process.env.PGSSLROOTCERT) {
-        sslConfig = {
-            ca: fs.readFileSync(process.env.PGSSLROOTCERT).toString(),
-            rejectUnauthorized: true,
-        };
-    } else if (process.env.ALLOW_INSECURE_DB_SSL === "true") {
-        sslConfig = { rejectUnauthorized: false };
-    } else {
-        sslConfig = { rejectUnauthorized: true };
-        console.warn(
-            "DB SSL: verifying against the system CA bundle. If your DB host uses " +
-            "a self-signed or private CA (e.g. some managed Postgres providers), " +
-            "connections will fail to initDb() until you set PGSSLROOTCERT to its " +
-            "CA file, or set ALLOW_INSECURE_DB_SSL=true as a stopgap."
-        );
-    }
-}
-
 const pool = new Pool({
     connectionString,
-    ssl: sslConfig,
+    ssl: isLocalDb ? false : { rejectUnauthorized: false },
 });
-
-// FIX #3: basic in-memory rate limiter for public endpoints.
-// Swap this for `express-rate-limit` + a shared store (Redis) if you run
-// more than one instance, but this stops naive brute-forcing/enumeration
-// without adding a dependency.
-function createRateLimiter({ windowMs, max }) {
-    const hits = new Map();
-    return (req, res, next) => {
-        const key = req.ip;
-        const now = Date.now();
-        const entry = hits.get(key) || { count: 0, resetAt: now + windowMs };
-        if (now > entry.resetAt) {
-            entry.count = 0;
-            entry.resetAt = now + windowMs;
-        }
-        entry.count += 1;
-        hits.set(key, entry);
-        if (entry.count > max) {
-            return res.status(429).json({ error: "Too many requests. Please try again later." });
-        }
-        return next();
-    };
-}
-
-const redeemLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20 });
-const ticketLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 10 });
 
 async function initDb() {
     if (!connectionString) {
@@ -142,13 +68,6 @@ function generateKey(prefix = "LILI") {
     return `${prefix}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-// FIX #6: validate the shape of an admin-supplied custom key so it
-// can't contain whitespace/odd characters that break CSV export or
-// confuse later UPPER()-based lookups.
-function isValidKeyFormat(key) {
-    return /^[A-Z0-9-]{4,64}$/.test(key);
-}
-
 function timingSafeEqualString(a, b) {
     const bufA = Buffer.from(String(a), "utf8");
     const bufB = Buffer.from(String(b), "utf8");
@@ -194,7 +113,7 @@ function csvCell(value) {
 }
 
 // PUBLIC: Redeem a Private Key (LILI-...) OR approved Ticket Secret Key (TKT-...)
-app.post("/api/redeem", redeemLimiter, async (req, res) => {
+app.post("/api/redeem", async (req, res) => {
     const client = await pool.connect();
     let inTx = false;
     try {
@@ -309,7 +228,7 @@ app.post("/api/redeem", redeemLimiter, async (req, res) => {
 });
 
 // PUBLIC: Raise a Ticket using Name + Account Number
-app.post("/api/tickets", ticketLimiter, async (req, res) => {
+app.post("/api/tickets", async (req, res) => {
     try {
         const name = req.body && req.body.name ? String(req.body.name).trim() : "";
         const accountNumber = req.body && req.body.accountNumber
@@ -406,13 +325,6 @@ app.post("/api/admin/keys", requireAdmin, async (req, res) => {
             return res.status(400).json({ error: "Google Play Redeem Code is required." });
         }
 
-        // FIX #6: reject malformed custom keys instead of silently inserting them.
-        if (customKey && !isValidKeyFormat(customKey)) {
-            return res.status(400).json({
-                error: "Custom private key must be 4-64 chars, letters/numbers/hyphens only.",
-            });
-        }
-
         const privateKey = customKey || generateKey("LILI");
         const expiresAt = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
 
@@ -467,24 +379,16 @@ app.post("/api/admin/tickets/:id/approve", requireAdmin, async (req, res) => {
         }
 
         const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-
-        // FIX #1: only (re-)approve tickets that are pending or already expired.
-        // Previously `used_at IS NULL` alone meant an admin could silently reset
-        // the 1-hour window on a ticket that was already in "approved" status.
         const result = await pool.query(
             `UPDATE tickets
              SET status = 'approved', approved_at = NOW(), approval_expires_at = $1
-             WHERE id = $2
-               AND used_at IS NULL
-               AND status IN ('pending', 'expired')
+             WHERE id = $2 AND used_at IS NULL
              RETURNING id, secret_key, status, approval_expires_at`,
             [expiresAt, id]
         );
 
         if (result.rows.length === 0) {
-            return res.status(404).json({
-                error: "Ticket not found, already used, or already has an active approval.",
-            });
+            return res.status(404).json({ error: "Ticket not found or already used." });
         }
 
         return res.json(result.rows[0]);
