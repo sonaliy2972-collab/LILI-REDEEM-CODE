@@ -8,6 +8,19 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || "").trim();
 
 app.disable("x-powered-by");
+
+// FIX #7: if you're behind a reverse proxy (Heroku, Render, Railway, nginx,
+// a load balancer, etc.), req.ip defaults to the PROXY's address for every
+// request, which silently merges every user into one rate-limit bucket.
+// Set TRUST_PROXY_HOPS to the number of proxies in front of this app
+// (usually 1) so Express reads the real client IP from X-Forwarded-For.
+if (process.env.TRUST_PROXY_HOPS) {
+    const hops = Number.parseInt(process.env.TRUST_PROXY_HOPS, 10);
+    if (Number.isInteger(hops) && hops > 0) {
+        app.set("trust proxy", hops);
+    }
+}
+
 app.use(express.json({ limit: "64kb" }));
 
 // FIX #2: handle malformed JSON bodies instead of falling through to
@@ -43,6 +56,12 @@ if (!isLocalDb) {
         sslConfig = { rejectUnauthorized: false };
     } else {
         sslConfig = { rejectUnauthorized: true };
+        console.warn(
+            "DB SSL: verifying against the system CA bundle. If your DB host uses " +
+            "a self-signed or private CA (e.g. some managed Postgres providers), " +
+            "connections will fail to initDb() until you set PGSSLROOTCERT to its " +
+            "CA file, or set ALLOW_INSECURE_DB_SSL=true as a stopgap."
+        );
     }
 }
 
